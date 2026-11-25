@@ -90,6 +90,7 @@ enum {
     CLANG_JAKT,
     CLANG_C3,
     CLANG_SILK,
+    CLANG_HARE,
     CLANG_FLAVOR = 0x7F,
 };
 
