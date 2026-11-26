@@ -6634,6 +6634,8 @@ void do_end_kbd_macro(EditState *s)
     put_status(s, "Keyboard macro defined");
 }
 
+#define MAX_MACRO_DEPTH 128
+
 void do_call_last_kbd_macro(EditState *s, int argval)
 {
     /*@CMD call-last-kbd-macro
@@ -6653,7 +6655,14 @@ void do_call_last_kbd_macro(EditState *s, int argval)
     }
 
     if (qs->nb_macro_keys > 0) {
-        while (argval-- > 0) {
+        int terminated = 0;
+
+        qs->executing_macro++;
+        if (qs->executing_macro > MAX_MACRO_DEPTH) {
+            put_error(s, "Keyboard macro recursion level exceeded");
+            return;
+        }
+        while (argval-- > 0 && !terminated) {
             /* CG: should share code with do_execute_macro */
             for (qs->macro_key_index = 0;
                  qs->macro_key_index < qs->nb_macro_keys;
@@ -6662,13 +6671,18 @@ void do_call_last_kbd_macro(EditState *s, int argval)
                 int key = qs->macro_keys[qs->macro_key_index];
                 qe_key_process(qs, key);
                 if (qs->macro_key_index < 0) {
-                    // After 0 kbd macro iterations: Keyboard macro terminated by a command ringing the bell
-                    argval = 0;
+                    /* Keyboard macro terminated by an error or a command
+                       ringing the bell and qe_stop_macro() has reset the
+                       nesting count and index. */
+                    terminated = 1;
                     break;
                 }
             }
         }
-        qs->macro_key_index = -1;
+        if (!terminated) {
+            qs->executing_macro--;
+            qs->macro_key_index = -1;
+        }
         qe_free_bindings(&qs->first_transient_key);
         if (set_repeat)
             qe_register_transient_binding(qs, "call-last-kbd-macro", "e");
@@ -6682,21 +6696,25 @@ void do_execute_macro_keys(EditState *s, const char *keys)
     int key;
 
     qs->executing_macro++;
-
+    if (qs->executing_macro > MAX_MACRO_DEPTH) {
+        put_error(s, "Keyboard macro recursion level exceeded");
+        return;
+    }
     /* Interactive commands get their input from the macro, unless some
-     * suspend mechanism is added to create interactive macros.
-     */
+     * suspend mechanism is added to create interactive macros. */
 
     p = keys;
     while (qe_skip_spaces(&p)) {
         key = strtokey(&p);
         qe_key_process(qs, key);
         if (!qs->executing_macro) {
-            // After 0 kbd macro iterations: Keyboard macro terminated by a command ringing the bell
+            /* Keyboard macro terminated by an error or a command ringing
+               the bell and qe_stop_macro() has reset the nesting count, so
+               unwind without executing any further keys */
+            return;
         }
     }
-    if (qs->executing_macro)
-        qs->executing_macro--;
+    qs->executing_macro--;
 }
 
 void do_define_kbd_macro(EditState *s, const char *name, const char *keys,
