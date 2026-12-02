@@ -19,6 +19,8 @@
               COLOR_DEFAULT, COLOR_TRANSPARENT, 0, 0)
     STYLE_DEF(QE_STYLE_MINIBUF, "minibuf", /* yellow */
               QERGB(0xff, 0xff, 0x00), COLOR_TRANSPARENT, 0, 0)
+    STYLE_DEF(QE_STYLE_MINIBUF_PROMPT, "minibuf-prompt", /* yellow */
+              QERGB(0xff, 0xff, 0x00), COLOR_TRANSPARENT, 0, 0)
     STYLE_DEF(QE_STYLE_STATUS, "status", /* yellow */
               QERGB(0xff, 0xff, 0x00), COLOR_TRANSPARENT, 0, 0)
     STYLE_DEF(QE_STYLE_GUTTER, "gutter", /* #f84400 on grey25 */
