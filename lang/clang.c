@@ -713,8 +713,9 @@ void c_colorize_line(QEColorizeContext *cp,
                 ||  ((mode_flags & CLANG_C_KEYWORDS) && strfind(c_keywords, kbuf))
                 ||  ((flavor == CLANG_CSS) && str[i] == ':'))) {
                     SET_STYLE(sbuf, start, i, C_STYLE_KEYWORD);
-                    if (strfind(kbuf, "const|volatile|extern|inline|static|register|typedef|constexpr"))
-                        type_start = i + 1;
+                    if (strfind("const|volatile|extern|inline|static|register|typedef|constexpr|"
+                                "enum|struct|union", kbuf))
+                        type_start = cp_skip_blanks(str, i, n);
                     continue;
                 }
 
