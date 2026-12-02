@@ -1085,6 +1085,7 @@ struct QEmacsState {
     char res_path[1024];        /* exported as QEPATH */
     char status_shadow[MAX_SCREEN_WIDTH];
     char diag_shadow[MAX_SCREEN_WIDTH];
+    char prompt_shadow[MAX_SCREEN_WIDTH];
     QErrorContext ec;
     char system_fonts[NB_FONT_FAMILIES][256];
 
