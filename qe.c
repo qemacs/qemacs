@@ -5231,9 +5231,11 @@ int text_display_line(EditState *s, DisplayState *ds, int offset)
         /* used for the minibuffer prompt */
         const char *p = s->prompt;
 
+        ds->style = QE_STYLE_MINIBUF_PROMPT;
         while (*p) {
             display_char(ds, -1, -1, utf8_decode(&p));
         }
+        ds->style = 0;
     }
 
     /* colorize */
