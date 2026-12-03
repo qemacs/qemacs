@@ -69,6 +69,8 @@ struct ISearchState {
     /* isearch */
     EditState *minibuffer;     /* set if delegated from minibuffer */
     int saved_mark;
+    int saved_offset_top;
+    int saved_y_disp;
     int start_dir;
     int quoting;
     int dir;
@@ -776,6 +778,8 @@ static void isearch_cancel(EditState *s) {
     if (is) {
         s->b->mark = is->saved_mark;
         s->offset = is->start_offset;
+        s->offset_top = is->saved_offset_top;
+        s->y_disp = is->saved_y_disp;
         s->region_style = 0;
         s->isearch_state = NULL;
         isearch_end(is);
@@ -865,6 +869,8 @@ static ISearchState *set_search_state(EditState *s, int argval, int dir) {
     is->s = s;
     is->saved_mark = s->b->mark;
     is->start_offset = s->offset;
+    is->saved_offset_top = s->offset_top;
+    is->saved_y_disp = s->y_disp;
     is->start_dir = is->dir = dir;
     if (s->hex_mode) {
         if (s->unihex_mode)
