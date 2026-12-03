@@ -2130,7 +2130,6 @@ static void quote_key(QEmacsState *qs, void *opaque, int key)
             }
         }
         s->overwrite = save_overwrite;
-        qe_display(qs);
     }
 }
 
@@ -5908,7 +5907,6 @@ static void cmd_save_buffer_key(QEmacsState *qs, void *opaque, int ch)
 
     es->ss->b = b->next;
     parse_arguments(es);
-    qe_display(qs);
 }
 
 static void cmd_save_buffer_confirm_cb(void *opaque, char *reply, CompletionDef *completion)
@@ -7080,6 +7078,9 @@ static void qe_key_process(QEmacsState *qs, int key)
     if (c->grab_key_cb) {
         /* grabber should return codes for quit / fall thru / ungrab */
         c->grab_key_cb(qs, c->grab_key_opaque, key);
+        /* redraw at grab end or while a prompt is shown */
+        if (!c->grab_key_cb || *qs->prompt_shadow)
+            qe_display(qs);
         /* allow key_grabber to quit and unget last key */
         if (c->grab_key_cb || qs->ungot_key == -1)
             return;
@@ -9878,7 +9879,6 @@ static void qe_check_buffer_file_key(QEmacsState *qs, EditBuffer *b, int ch, int
         dpy_sound_bell(s->screen);
         break;
     }
-    qe_display(qs);
 }
 
 static void qe_check_buffer_file_key_read(QEmacsState *qs, void *opaque, int ch)

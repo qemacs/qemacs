@@ -544,7 +544,6 @@ static void isearch_run(ISearchState *is) {
     /* display text */
     do_center_cursor(s, 0);
     put_status(s, "%s", out->buf);   /* XXX: why NULL? */
-    qe_display(s->qs);
     elapsed_time = get_clock_ms() - start_time;
     if (elapsed_time >= 100)
         put_status(s, "&|isearch_run: %dms", elapsed_time);
@@ -777,7 +776,6 @@ static void isearch_end(ISearchState *is) {
     }
     is->search_flags &= ~SEARCH_FLAG_ACTIVE;
     qe_ungrab_keys(qs);
-    qe_display(qs);
 }
 
 static void isearch_cancel(EditState *s) {
@@ -1083,7 +1081,6 @@ static void query_replace_abort(QueryReplaceState *is)
     qe_ungrab_keys(s->qs);
     put_status(s, "Replaced %d occurrences", is->nb_reps);
     qe_free(&is);
-    qe_display(s->qs);
 }
 
 static void query_replace_replace(QueryReplaceState *is)
@@ -1138,7 +1135,6 @@ static void query_replace_run(QueryReplaceState *is)
     s->b->mark = is->found_offset;
     s->region_style = QE_STYLE_SEARCH_MATCH;
     do_center_cursor(s, 0);
-    qe_display(s->qs);
     put_status(s, "?&%s", out->buf);
 }
 
@@ -1150,7 +1146,6 @@ static void query_replace_key(QEmacsState *qs, void *opaque, int key)
     if (!is || !(s = qe_check_window(qs, &is->s))) {
         qe_ungrab_keys(qs);
         qe_free(&is);
-        qe_display(qs);
         put_error(qs->active_window, "&Deleted");
         return;
     }
@@ -1161,7 +1156,6 @@ static void query_replace_key(QEmacsState *qs, void *opaque, int key)
         // FIXME: this should be implicit as s should be the target window
         //        of the is->help_window popup.
         qs->active_window = s;
-        qe_display(qs);
         return;
     }
 
