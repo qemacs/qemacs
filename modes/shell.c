@@ -2703,8 +2703,10 @@ static void shell_pid_cb(void *opaque, int status)
     s->pid = -1;
 
     /* remove shell input mode */
-    s->grab_keys = 0;
-    qe_ungrab_keys(qs);
+    if (s->grab_keys) {
+        s->grab_keys = 0;
+        qe_ungrab_keys(qs);
+    }
     for (e = qs->first_window; e != NULL; e = e->next_window) {
         if (e->b == b)
             e->interactive = 0;
