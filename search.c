@@ -513,6 +513,7 @@ static void isearch_run(ISearchState *is) {
 
     /* display search string */
     out = buf_init(&outbuf, ubuf, sizeof(ubuf));
+    buf_puts(out, "?~");    // key prompt
     if (is->found_offset < 0 && len > 0) {
         if (is->s->qs->macro_key_index >= 0) {
             /* if macro is running, abort search and macro */
@@ -530,6 +531,11 @@ static void isearch_run(ISearchState *is) {
     if (is->dir < 0)
         buf_puts(out, " backward");
     buf_puts(out, ": ");
+    put_status(s, "%s", out->buf);
+
+    /* display search string */
+    out = buf_init(&outbuf, ubuf, sizeof(ubuf));
+    buf_puts(out, "~>");
     /* display control characters as ^c */
     buf_encode_search_str(out, is->search_str);
     if (is->quoting)
@@ -538,7 +544,6 @@ static void isearch_run(ISearchState *is) {
     /* display text */
     do_center_cursor(s, 0);
     put_status(s, "%s", out->buf);   /* XXX: why NULL? */
-    qe_display(s->qs);
     elapsed_time = get_clock_ms() - start_time;
     if (elapsed_time >= 100)
         put_status(s, "&|isearch_run: %dms", elapsed_time);
@@ -770,7 +775,7 @@ static void isearch_end(ISearchState *is) {
         add_string(hist, is->search_str, 0);
     }
     is->search_flags &= ~SEARCH_FLAG_ACTIVE;
-    qe_display(qs);
+    qe_ungrab_keys(qs);
 }
 
 static void isearch_cancel(EditState *s) {
@@ -792,8 +797,8 @@ static void isearch_abort(EditState *s) {
      * when search is successful aborts and moves point to starting point.
      * and signal quit (to abort macros?)
      */
-    put_error(s, "Quit");
     isearch_cancel(s);
+    put_error(s, "Quit");
 }
 
 static void isearch_exit(EditState *s, int key) {
@@ -802,7 +807,6 @@ static void isearch_exit(EditState *s, int key) {
         /* exit search mode */
         s->b->mark = min_offset(is->start_offset, s->b->total_size);
         s->region_style = 0;
-        put_status(s, "Mark saved where search started");
         /* repost key */
         /* do not keep search matches lingering */
         s->isearch_state = NULL;
@@ -810,6 +814,7 @@ static void isearch_exit(EditState *s, int key) {
             qe_unget_key(s->qs, key);
         }
         isearch_end(is);
+        put_status(s, "Mark saved where search started");
     }
 }
 
@@ -1072,11 +1077,10 @@ static void query_replace_abort(QueryReplaceState *is)
 
     s->b->mark = is->start_offset;
     s->region_style = 0;
-    put_status(s, "Replaced %d occurrences", is->nb_reps);
     /* Achtung: should free the grab data */
     qe_ungrab_keys(s->qs);
+    put_status(s, "Replaced %d occurrences", is->nb_reps);
     qe_free(&is);
-    qe_display(s->qs);
 }
 
 static void query_replace_replace(QueryReplaceState *is)
@@ -1131,8 +1135,7 @@ static void query_replace_run(QueryReplaceState *is)
     s->b->mark = is->found_offset;
     s->region_style = QE_STYLE_SEARCH_MATCH;
     do_center_cursor(s, 0);
-    qe_display(s->qs);
-    put_status(s, "&%s", out->buf);
+    put_status(s, "?&%s", out->buf);
 }
 
 static void query_replace_key(QEmacsState *qs, void *opaque, int key)
@@ -1143,7 +1146,6 @@ static void query_replace_key(QEmacsState *qs, void *opaque, int key)
     if (!is || !(s = qe_check_window(qs, &is->s))) {
         qe_ungrab_keys(qs);
         qe_free(&is);
-        qe_display(qs);
         put_error(qs->active_window, "&Deleted");
         return;
     }
@@ -1154,7 +1156,6 @@ static void query_replace_key(QEmacsState *qs, void *opaque, int key)
         // FIXME: this should be implicit as s should be the target window
         //        of the is->help_window popup.
         qs->active_window = s;
-        qe_display(qs);
         return;
     }
 

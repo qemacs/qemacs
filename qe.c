@@ -39,10 +39,10 @@ typedef struct HistoryEntry {
 } HistoryEntry;
 
 enum { PB_DEFAULT = 0, PB_RIGHT = 1, PB_NO_TEXT = 4 };
-static void print_at_byte(QEditScreen *screen,
-                          int x, int y, int width, int height,
-                          const char *str, QETermStyle style1,
-                          QETermStyle style2, int flags);
+static int print_at_byte(QEditScreen *screen,
+                         int x, int y, int width, int height,
+                         const char *str, QETermStyle style1,
+                         QETermStyle style2, int flags);
 static EditBuffer *predict_switch_to_buffer(EditState *s);
 static void qe_key_process(QEmacsState *qs, int key);
 
@@ -2103,7 +2103,6 @@ static void quote_key(QEmacsState *qs, void *opaque, int key)
     EditState *s = qe_check_window(qs, &qa->s);
     int repeat = qa->argval;
 
-    put_status(s, "");  /* erase "Quote: " message */
     /* Achtung! this should free the grab data */
     qe_ungrab_keys(qs);
 
@@ -2131,7 +2130,6 @@ static void quote_key(QEmacsState *qs, void *opaque, int key)
             }
         }
         s->overwrite = save_overwrite;
-        qe_display(qs);
     }
 }
 
@@ -2147,7 +2145,7 @@ void do_quoted_insert(EditState *s, int argval) {
     qa->argval = qa->has_arg ? argval : 1;
 
     qe_grab_keys(qs, quote_key, qa);
-    put_status(s, "Quote: ");
+    put_status(s, "?Quote: ");
 }
 
 void do_overwrite_mode(EditState *s, int argval) {
@@ -5231,9 +5229,11 @@ int text_display_line(EditState *s, DisplayState *ds, int offset)
         /* used for the minibuffer prompt */
         const char *p = s->prompt;
 
+        ds->style = QE_STYLE_MINIBUF_PROMPT;
         while (*p) {
             display_char(ds, -1, -1, utf8_decode(&p));
         }
+        ds->style = 0;
     }
 
     /* colorize */
@@ -5907,7 +5907,6 @@ static void cmd_save_buffer_key(QEmacsState *qs, void *opaque, int ch)
 
     es->ss->b = b->next;
     parse_arguments(es);
-    qe_display(qs);
 }
 
 static void cmd_save_buffer_confirm_cb(void *opaque, char *reply, CompletionDef *completion)
@@ -6027,7 +6026,7 @@ static void parse_arguments(ExecCmdState *es)
                 case SBS_ASK:
                     qe_stop_macro(qs);
                     qe_grab_keys(qs, cmd_save_buffer_key, es);
-                    put_status(s, "&Save file %s? (y, n, !, ., q) ", b->filename);
+                    put_status(s, "?&Save file %s? (y, n, !, ., q) ", b->filename);
                     return;
                 case SBS_NOSAVE:
                     es->ss->modified = 1;
@@ -6322,17 +6321,21 @@ void qe_display(QEmacsState *qs)
     }
 
     /* Redraw status and diag messages */
-    if (*qs->status_shadow || *qs->diag_shadow) {
+    if (*qs->status_shadow || *qs->diag_shadow || *qs->prompt_shadow) {
         int width = qs->screen->width;
         int height = qs->status_height;
-        int x = 0, y = qs->screen->height - height;
+        int x = 0, x1 = 0, y = qs->screen->height - height;
 
+        if (*qs->prompt_shadow && !has_minibuf) {
+            x1 = print_at_byte(qs->screen, x, y, width, height,
+                               qs->prompt_shadow, QE_STYLE_MINIBUF_PROMPT, 0, PB_DEFAULT);
+        }
         if (*qs->status_shadow && !has_minibuf) {
-            print_at_byte(qs->screen, x, y, width, height,
-                          qs->status_shadow, QE_STYLE_STATUS, 0, PB_DEFAULT);
+            x1 += print_at_byte(qs->screen, x + x1, y, width - x1, height,
+                                qs->status_shadow, QE_STYLE_STATUS, 0, PB_DEFAULT);
         }
         if (*qs->diag_shadow) {
-            print_at_byte(qs->screen, x, y, width, height,
+            print_at_byte(qs->screen, x + x1, y, width - x1, height,
                           qs->diag_shadow, QE_STYLE_STATUS, 0, PB_RIGHT);
         }
     }
@@ -6960,6 +6963,7 @@ void qe_grab_keys(QEmacsState *qs, void (*cb)(QEmacsState *qs, void *opaque, int
 
     /* CG: Should free previous grab? */
     /* CG: Should grabing be window dependent ? */
+    qs->prompt_shadow[0] = '\0';
     c->grab_key_cb = cb;
     c->grab_key_opaque = opaque;
 }
@@ -6974,6 +6978,11 @@ void qe_ungrab_keys(QEmacsState *qs)
     /* CG: Should have an indicator to free previous grab */
     c->grab_key_cb = NULL;
     c->grab_key_opaque = NULL;
+    if (*qs->prompt_shadow) {
+        qs->prompt_shadow[0] = '\0';
+        put_status(qs->active_window, "!");
+    }
+    put_status(qs->active_window, "&!|");
     if (qs->defining_macro) {
         qs->nb_macro_keys_run = qs->nb_macro_keys;
     }
@@ -7051,6 +7060,9 @@ static void qe_key_process(QEmacsState *qs, int key)
     if (c->grab_key_cb) {
         /* grabber should return codes for quit / fall thru / ungrab */
         c->grab_key_cb(qs, c->grab_key_opaque, key);
+        /* redraw at grab end or while a prompt is shown */
+        if (!c->grab_key_cb || *qs->prompt_shadow)
+            qe_display(qs);
         /* allow key_grabber to quit and unget last key */
         if (c->grab_key_cb || qs->ungot_key == -1)
             return;
@@ -7264,13 +7276,13 @@ static void qe_key_process(QEmacsState *qs, int key)
 }
 
 /* Print a UTF-8 encoded buffer as unicode */
-static void print_at_byte(QEditScreen *screen,
-                          int x, int y, int width, int height,
-                          const char *str, QETermStyle style1,
-                          QETermStyle style2, int flags)
+static int print_at_byte(QEditScreen *screen,
+                         int x, int y, int width, int height,
+                         const char *str, QETermStyle style1,
+                         QETermStyle style2, int flags)
 {
     char32_t ubuf[MAX_SCREEN_WIDTH];
-    int len, space = 0, w;
+    int len, space = 0, w, text_width;
     QEStyleDef styledef;
     QECharMetrics metrics;
     QEFont *font;
@@ -7279,14 +7291,15 @@ static void print_at_byte(QEditScreen *screen,
     len = utf8_to_char32(ubuf, countof(ubuf), str);
     get_style(&styledef, style1, style2);
     font = select_font(screen, styledef.font_style, styledef.font_size);
+    text_metrics(screen, font, &metrics, ubuf, len);
+    text_width = metrics.width;
 
     if (flags & PB_RIGHT) {
         char32_t buf[1];
         buf[0] = '0';
         text_metrics(screen, font, &metrics, buf, 1);
         space = metrics.width;
-        text_metrics(screen, font, &metrics, ubuf, len);
-        w = min_int(space + metrics.width, width);
+        w = min_int(space + text_width, width);
         x += width - w;
         width = w;
     }
@@ -7302,6 +7315,7 @@ static void print_at_byte(QEditScreen *screen,
     if (!(flags & PB_NO_TEXT))
         draw_text(screen, font, x + space, y + font->ascent, ubuf, len, styledef.fg_color);
     release_font(screen, font);
+    return min_int(width, text_width);
 }
 
 /* XXX: should take va_list */
@@ -7383,6 +7397,8 @@ void put_status(EditState *s, const char *fmt, ...)
     int beep = 0;
     int error = 0;
     int flush = 0;
+    int prompt = 0;
+    int echo = 0;
     QEmacsState *qs;
 
     va_start(ap, fmt);
@@ -7407,6 +7423,13 @@ void put_status(EditState *s, const char *fmt, ...)
         } else
         if (*p == '&') {
             flush = 1;
+        } else
+        if (*p == '?') {
+            prompt = 1;
+        } else
+        if (*p == '>') {
+            p += echo = 1; // take following text literally
+            break;
         } else {
             break;
         }
@@ -7419,16 +7442,31 @@ void put_status(EditState *s, const char *fmt, ...)
     }
 
     qs = s->qs;
+    if (prompt && !qs->key_ctx.grab_key_cb)
+        prompt = 0; // ignore '?' unless keys are grabbed
     if (qs->screen->dpy.dpy_probe) {
         /* Display message on screen if initialized */
         int width = qs->screen->width;
         int height = qs->status_height;
         int x = 0, y = qs->screen->height - height;
 
-        if (qs->active_window && (qs->active_window->flags & WF_MINIBUF)) {
-            /* display status messages in diag area if minibuffer is active */
+        if ((qs->active_window && (qs->active_window->flags & WF_MINIBUF))
+        ||  *qs->prompt_shadow) {
+            /* display status messages in diag area if minibuffer is active
+               or key prompt is still pending */
             diag = 1;
+            if (*qs->prompt_shadow == '\0')
+                prompt = 0; // minibuffer is active
         }
+        if (prompt) {
+            pstrcpy(qs->prompt_shadow, sizeof(qs->prompt_shadow), p);
+            qs->status_shadow[0] = '\0';
+            print_at_byte(qs->screen, x, y, width, height,
+                          p, QE_STYLE_MINIBUF_PROMPT, 0, PB_DEFAULT);
+        } else
+        if (echo && *qs->prompt_shadow) {
+            pstrcpy(qs->status_shadow, sizeof(qs->status_shadow), p); // drawn by qe_display
+        } else
         if (diag) {
             if (force || !strequal(p, qs->diag_shadow)) {
                 /* right align display and overwrite last diag message */
@@ -9823,7 +9861,6 @@ static void qe_check_buffer_file_key(QEmacsState *qs, EditBuffer *b, int ch, int
         dpy_sound_bell(s->screen);
         break;
     }
-    qe_display(qs);
 }
 
 static void qe_check_buffer_file_key_read(QEmacsState *qs, void *opaque, int ch)
@@ -9918,13 +9955,13 @@ int qe_check_buffer_file(EditBuffer *b, int mode)
     case CBF_MODIFY:
         qe_grab_keys(qs, qe_check_buffer_file_key_read, b);
         put_error(qs->active_window,
-                  "%s changed on disk; read the modified file? (%s)",
+                  "?%s changed on disk; read the modified file? (%s)",
                   b->filename, b->modified ? "ynqrs[d]?" : "[y]nqrsd?");
         break;
     case CBF_SAVE:
         qe_grab_keys(qs, qe_check_buffer_file_key_save, b);
         put_error(qs->active_window,
-                  "%s changed on disk; really save the buffer? (ynqrs[d]?)",
+                  "?%s changed on disk; really save the buffer? (ynqrs[d]?)",
                   b->filename);
         break;
     }
@@ -10098,8 +10135,9 @@ void do_refresh(EditState *s1)
         e->borders_invalid = 1;
     }
     /* invalidate status line */
-    qs->status_shadow[0] = '\0';
     qs->diag_shadow[0] = '\0';
+    if (!*qs->prompt_shadow)    /* keep the echo of a pending key prompt */
+        qs->status_shadow[0] = '\0';
 
     if (resized) {
         /* CG: should compute column count w/ default count */
