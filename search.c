@@ -1149,7 +1149,7 @@ static void query_replace_key(QEmacsState *qs, void *opaque, int key)
     }
 
     if (qe_check_window(qs, &is->help_window)) {
-        do_delete_window(is->help_window, 0);
+        do_delete_window(is->help_window, 1);
         is->help_window = NULL;
         // FIXME: this should be implicit as s should be the target window
         //        of the is->help_window popup.
