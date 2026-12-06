@@ -2853,17 +2853,17 @@ static void do_find_tag(EditState *s, const char *str) {
             if (offset < 0)
                 offset = p->offset;
             if (s->offset < p->offset) {
-                s->offset = p->offset;
-                return;
+                offset = p->offset;
+                break;
             }
         }
     }
-    if (offset >= 0) {
-        /* target not found after point, use first match */
-        s->offset = offset;
+    if (offset < 0) {
+        put_error(s, "Tag not found: %s", str);
         return;
     }
-    put_error(s, "Tag not found: %s", str);
+    s->offset = offset;
+    do_center_cursor(s, 1);
 }
 
 static void do_goto_tag(EditState *s) {
