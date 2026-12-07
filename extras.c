@@ -2863,7 +2863,7 @@ static void do_find_tag(EditState *s, const char *str) {
         return;
     }
     s->offset = offset;
-    do_center_cursor(s, 1);
+    s->center = 1;
 }
 
 static void do_goto_tag(EditState *s) {

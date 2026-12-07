@@ -633,12 +633,14 @@ void do_set_emulation(EditState *s, const char *name) {
         qs->emulation_flags = 1;
         qs->shell_command_other_window = 0;
         qs->flag_split_window_change_focus = 1;
+        qs->flag_center_on_move = 0;
     } else
     if (strequal(name, "emacs") || strequal(name, "xemacs")) {
         qe_register_emulation_bindings(qs, emacs_bindings);
         qs->emulation_flags = 0;
         qs->shell_command_other_window = 1;
         qs->flag_split_window_change_focus = 0;
+        qs->flag_center_on_move = 1;
     } else
     if (strequal(name, "gosmacs")) {
         qe_register_emulation_bindings(qs, gosmacs_bindings);
@@ -1385,6 +1387,7 @@ void text_move_up_down(EditState *s, int dir)
     MoveContext m1, *m = &m1;
     DisplayState ds1, *ds = &ds1;
     CursorContext cm;
+    int scrolled = 0;
 
     if (s->qs->last_cmd_func != (CmdFunc)do_up_down)
         s->up_down_last_x = -1;
@@ -1406,6 +1409,7 @@ void text_move_up_down(EditState *s, int dir)
 
             offset_top = eb_prev(s->b, offset_top);
             s->offset_top = s->mode->backward_offset(s, offset_top);
+            scrolled = 1;
 
             /* adjust y_disp so that the cursor is at the same position */
             s->y_disp += cm.yc;
@@ -1428,6 +1432,10 @@ void text_move_up_down(EditState *s, int dir)
     display1(ds);
     display_close(ds);
     s->offset = m->offsetd;
+    /* point moved above the top of the window, which was
+       scrolled back to display the previous line */
+    if (s->qs->flag_center_on_move && scrolled)
+        do_center_cursor(s, 1);
 }
 
 typedef struct {
@@ -2669,6 +2677,7 @@ void do_exchange_point_and_mark(EditState *s)
     tmp = s->b->mark;
     s->b->mark = s->offset;
     s->offset = tmp;
+    s->center = 1;
 }
 
 static int reload_buffer(EditState *s, EditBuffer *b, int reload)
@@ -3209,6 +3218,8 @@ void do_goto(EditState *s, const char *str, int unit)
     const char *p;
     int pos, line, col, rel;
 
+    s->center = 1;
+
     /* Update s->offset from str specification:
      * optional +- for relative moves
      * distance in decimal, octal or hex
@@ -3303,8 +3314,10 @@ error:
 
 void do_goto_line(EditState *s, int line, int column)
 {
-    if (line >= 1)
+    if (line >= 1) {
         s->offset = eb_goto_pos(s->b, line - 1, column > 0 ? column - 1 : 0);
+        s->center = 1;
+    }
 }
 
 void do_count_lines(EditState *s)
@@ -5387,6 +5400,9 @@ static void generic_text_display(EditState *s)
     CursorContext m1, *m = &m1;
     DisplayState ds1, *ds = &ds1;
     int x1, xc, yc, offset, bottom = -1;
+    int center = s->center || s->qs->flag_center_on_move;
+
+    s->center = 0;
 
     if (s->offset == 0) {
         s->offset_top = s->y_disp = s->x_disp[0] = s->x_disp[1] = 0;
@@ -5395,9 +5411,14 @@ static void generic_text_display(EditState *s)
     /* if the cursor is before the top of the display zone, we must
        resync backward */
     if (s->offset < s->offset_top) {
-        s->offset_top = s->mode->backward_offset(s, s->offset);
-        ///XXXX probably too strong, should keep cursor close to top
-        //s->y_disp = 0;  //@@@?
+        if (center) {
+            do_center_cursor(s, 0);
+            center = 0;
+        } else {
+            s->offset_top = s->mode->backward_offset(s, s->offset);
+            ///XXXX probably too strong, should keep cursor close to top
+            //s->y_disp = 0;  //@@@?
+        }
     }
 
     if (s->display_invalid) {
@@ -5412,6 +5433,7 @@ static void generic_text_display(EditState *s)
     /* XXX: should update x_disp, y_disp to bring the cursor closest
        to the center, top or bottom of the screen depending on
        window movement */
+  redo:
     memset(m, 0, sizeof(*m));
     m->offsetc = s->offset;
     m->xc = m->yc = NO_CURSOR;
@@ -5431,6 +5453,13 @@ static void generic_text_display(EditState *s)
 
     //printf("cursor: xc=%d yc=%d linec=%d\n", m->xc, m->yc, m->linec);
     if (m->xc == NO_CURSOR) {
+        if (center) {
+            /* cursor is beyond the display zone, center
+               the window and compute the display again */
+            center = 0;
+            do_center_cursor(s, 0);
+            goto redo;
+        }
         /* if no cursor found then we compute offset_top so that we
            have a chance to find the cursor in a small amount of time */
         display_init(ds, s, DISP_CURSOR_SCREEN, cursor_func, m);

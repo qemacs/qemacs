@@ -780,6 +780,7 @@ struct EditState {
     int busy; /* true if editing cannot be done if the window
                  (e.g. the parser HTML is parsing the buffer to
                  produce the display */
+    int center; /* true if window should be centered upon redisplay */
     int display_invalid; /* true if the display was invalidated. Full
                             redraw should be done */
     int borders_invalid; /* true if window borders should be redrawn */
@@ -1109,6 +1110,7 @@ struct QEmacsState {
     int default_fill_column;    /* DEFAULT_FILL_COLUMN */
     EOLType default_eol_type;  /* EOL_UNIX */
     int flag_split_window_change_focus;
+    int flag_center_on_move;  /* center window when point moves outside of it */
     int shell_buffer_read_only;
     int shell_mode_auto_interactive;
     int shell_command_other_window;

@@ -542,7 +542,7 @@ static void isearch_run(ISearchState *is) {
         buf_puts(out, "^Q-");
 
     /* display text */
-    do_center_cursor(s, 0);
+    s->center = 1;
     put_status(s, "%s", out->buf);   /* XXX: why NULL? */
     elapsed_time = get_clock_ms() - start_time;
     if (elapsed_time >= 100)
@@ -1134,7 +1134,7 @@ static void query_replace_run(QueryReplaceState *is)
     s->offset = is->found_end;
     s->b->mark = is->found_offset;
     s->region_style = QE_STYLE_SEARCH_MATCH;
-    do_center_cursor(s, 0);
+    s->center = 1;
     put_status(s, "?&%s", out->buf);
 }
 
@@ -1414,11 +1414,11 @@ void do_search_string(EditState *s, const char *search_str, int mode)
             continue;
         case CMD_SEARCH_BACKWARD:
             s->offset = found_offset;
-            do_center_cursor(s, 0);
+            s->center = 1;
             return;
         case CMD_SEARCH_FORWARD:
             s->offset = found_end;
-            do_center_cursor(s, 0);
+            s->center = 1;
             return;
         case CMD_DELETE_MATCHING_LINES:
             max_offset -= eb_delete_range(s->b, p1, p2);

@@ -4163,7 +4163,6 @@ static void do_next_error(EditState *s, int arg, int dir)
     qs->active_window = s;
     do_find_file(s, fullname, 0);
     do_goto_line(s, sep->line_num, sep->col_num);
-    do_center_cursor(s, 1);
 
 #if 0  // conflicts with muscle memory (chqrlie)
     if (!qs->first_transient_key) {
