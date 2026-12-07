@@ -10312,10 +10312,9 @@ void do_delete_window(EditState *s, int force)
             return;
     } else
     if (s->flags & WF_POPUP) {
-        // XXX: this causes a crash on C-g from bufed
-        //e1 = qe_check_window(s->qs, &s->target_window);
+        e1 = qe_check_window(s->qs, &s->target_window);
     } else {
-        /* cannot single window */
+        /* cannot close a single window */
         if (count <= 1 && !force)
             return;
 

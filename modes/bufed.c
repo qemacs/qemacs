@@ -306,7 +306,7 @@ static void bufed_select(EditState *s, int temp)
     if (temp <= 0) {
         if (s->flags & WF_POPUP) {
             /* delete bufed window */
-            do_delete_window(s, 1);
+            do_delete_window(s, 0);
             if (e) {
                 qs->active_window = e;
             }
