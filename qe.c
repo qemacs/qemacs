@@ -11971,7 +11971,7 @@ static const CmdDef basic_commands[] = {
           "Remove a named buffer",
           do_kill_buffer, ESsi,
           "s{Kill buffer: }[buffer]|buffer|"
-          "v", 0)
+          "#" "v", 0)
     CMD2( "next-buffer", "C-x C-right",
           "Switch to the next buffer",
           do_buffer_navigation, ESi, "#" "p")
