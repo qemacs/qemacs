@@ -2640,20 +2640,15 @@ static void shell_read_cb(void *opaque)
     qe_display(qs);
 }
 
-static void shell_mode_free(EditBuffer *b, void *state)
+/* Terminate the child process if it is still running, close the pty
+   and remove the event handlers. The ShellState remains usable. */
+static void shell_stop_process(ShellState *s)
 {
-    ShellState *s = state;
+    QEmacsState *qs = s->base.qs;
     int tries = 5, sig, rc, status;
 
-    if (s == NULL)
-        return;
-
-    eb_free_callback(b, eb_offset_callback, &s->cur_offset);
-    eb_free_callback(b, eb_offset_callback, &s->cur_prompt);
-    eb_free_callback(b, eb_offset_callback, &s->alternate_screen_top);
-    eb_free_callback(b, eb_offset_callback, &s->screen_top);
-
     if (s->pid != -1) {
+        url_set_pid_handler(qs->up, s->pid, NULL, NULL);
         sig = SIGINT;
         while (tries --> 0) {
             /* try and kill the child process */
@@ -2671,14 +2666,27 @@ static void shell_mode_free(EditBuffer *b, void *state)
             /* if still not killed, then try harder (useful for shells) */
             sig = SIGKILL;
         }
-        url_set_pid_handler(b->qs->up, s->pid, NULL, NULL);
         s->pid = -1;
     }
     if (s->pty_fd >= 0) {
-        url_set_read_handler(b->qs->up, s->pty_fd, NULL, NULL);
+        url_set_read_handler(qs->up, s->pty_fd, NULL, NULL);
         close(s->pty_fd);
         s->pty_fd = -1;
     }
+}
+
+static void shell_mode_free(EditBuffer *b, void *state)
+{
+    ShellState *s = state;
+
+    if (s == NULL)
+        return;
+
+    shell_stop_process(s);
+    eb_free_callback(b, eb_offset_callback, &s->cur_offset);
+    eb_free_callback(b, eb_offset_callback, &s->cur_prompt);
+    eb_free_callback(b, eb_offset_callback, &s->alternate_screen_top);
+    eb_free_callback(b, eb_offset_callback, &s->screen_top);
 }
 
 static void shell_pid_cb(void *opaque, int status)
@@ -2849,7 +2857,10 @@ EditBuffer *qe_new_shell_buffer(QEmacsState *qs, EditBuffer *b0, EditState *e,
     }
 
     s = qe_get_buffer_mode_data(b, &shell_mode, NULL);
-    if (!s) {
+    if (s) {
+        /* release the resources of the previous run */
+        shell_stop_process(s);
+    } else {
         s = (ShellState*)qe_create_buffer_mode_data(b, &shell_mode);
         if (!s) {
             if (!b0)
@@ -3843,8 +3854,8 @@ static void shell_kill_process_confirm_cb(void *opaque, char *reply, CompletionD
         ||  !qe_check_window(qs, &sc->e))
             goto end;
         s = qe_get_buffer_mode_data(sc->b, &shell_mode, NULL);
-        if (s && s->pid > 0)
-            shell_mode_free(sc->b, s);
+        if (s)
+            shell_stop_process(s);
         sc->callback(sc->e, sc->cmd);
     }
 
@@ -4793,10 +4804,14 @@ static void do_kill_compilation(EditState *e)
         }
     }
 
-    if ((s = qe_get_buffer_mode_data(b, &shell_mode, NULL)) && s->pid > 0)
-        kill(s->pid, SIGKILL);
-    else
+    s = qe_get_buffer_mode_data(b, &shell_mode, NULL);
+    if (!s || s->pid <= 0) {
         put_error(e, "Compilation process is not running");
+        return;
+    }
+    /* the child is a session leader: kill its whole process group */
+    if (kill(-s->pid, SIGKILL) < 0)
+        kill(s->pid, SIGKILL);
 }
 
 static void do_goto_error(EditState *s)
