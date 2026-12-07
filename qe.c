@@ -9107,6 +9107,9 @@ void qe_kill_buffer(QEmacsState *qs, EditBuffer *b)
     if (!b)
         return;
 
+    /* make sure switch_to_buffer() does not delete the buffer */
+    b->flags &= ~BF_TRANSIENT;
+
     /* Check for windows showing the buffer:
      * - Emacs makes any window showing the killed buffer switch to
      *   another buffer.
