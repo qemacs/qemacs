@@ -4263,8 +4263,8 @@ static void flush_line(DisplayState *ds,
             }
             if (ds->line_num < e->shadow_nb_lines && !disable_crc) {
                 QELineShadow *ls;
-                uint64_t crc = ds->line_style + e->region_style * 0x100L +
-                    e->window_style * 0x10000L + e->flags * 0x1000000L;
+                uint64_t crc = ds->line_style + e->region_style * 0x100LLU +
+                    e->window_style * 0x10000LLU + e->flags * 0x1000000LLU;
 
                 // XXX: should add styles to crc?
                 crc = compute_crc(fragments, sizeof(*fragments) * nb_fragments, crc);
