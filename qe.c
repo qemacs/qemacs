@@ -10265,14 +10265,19 @@ void do_delete_window(EditState *s, int force)
         if (!(e->flags & (WF_POPUP | WF_MINIBUF)))
             count++;
     }
-    /* cannot close minibuf or if single window */
-    if (((s->flags & WF_MINIBUF) || count <= 1) && !force)
-        return;
-
+    if (s->flags & WF_MINIBUF) {
+        /* cannot close minibuf */
+        if (!force)
+            return;
+    } else
     if (s->flags & WF_POPUP) {
         // XXX: this causes a crash on C-g from bufed
         //e1 = qe_check_window(s->qs, &s->target_window);
     } else {
+        /* cannot single window */
+        if (count <= 1 && !force)
+            return;
+
         /* Try to merge the window with adjacent windows.
          * If this cannot be done, just leave a hole and force full
          * redisplay.
