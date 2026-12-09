@@ -5969,8 +5969,10 @@ static void parse_arguments(ExecCmdState *es)
     int elapsed_time;
 
     while ((ret = parse_arg(&es->ptype, &cas)) != 0) {
-        if (ret < 0 || es->nb_args >= MAX_CMD_ARGS)
+        if (ret < 0 || es->nb_args >= MAX_CMD_ARGS) {
+            put_error(s, "Invalid argument spec for command %s", d->name);
             goto fail;
+        }
         type = cas.arg_type & CMD_ARG_TYPE_MASK;
         argp = &es->args[es->nb_args];
         es->args_type[es->nb_args] = type;
@@ -11998,8 +12000,8 @@ static const CmdDef basic_commands[] = {
     CMD3( "kill-buffer", "C-x k",
           "Remove a named buffer",
           do_kill_buffer, ESsi,
-          "s{Kill buffer: }[buffer]|buffer|"
-          "#" "v", 0)
+          "#" "s{Kill buffer: }[buffer]|buffer|"
+          "v", 0)
     CMD2( "next-buffer", "C-x C-right",
           "Switch to the next buffer",
           do_buffer_navigation, ESi, "#" "p")
