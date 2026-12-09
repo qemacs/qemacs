@@ -274,7 +274,7 @@ char *get_homedir(char *dest, size_t size, const char *login) {
     } else {
         homedir = getenv("HOME");
         if (!homedir) {
-            struct passwd *pw = getpwent();
+            struct passwd *pw = getpwuid(getuid());
             if (pw)
                 homedir = pw->pw_dir;
         }
