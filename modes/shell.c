@@ -4554,7 +4554,7 @@ static CompletionDef shellcmd_completion = {
     .name = "shellcmd",
     .enumerate = shellcmd_complete,
     .print_entry = shellcmd_print_entry,
-    .flags = CF_SPACE_OK | CF_SAVE_LIST,
+    .flags = CF_SPACE_OK | CF_NO_AUTO_SUBMIT | CF_SAVE_LIST,
 };
 
 /* shell mode specific commands */
