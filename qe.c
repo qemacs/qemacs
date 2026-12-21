@@ -4918,13 +4918,13 @@ void cp_colorize_line(QEColorizeContext *cp,
                       const char32_t *buf, int i, int n,
                       QETermStyle *sbuf, ModeDef *syn)
 {
-    if (syn && syn->colorize_func) {
+    if (syn && syn->colorize_func && i < n) {
         buf += i;
         sbuf += i;
         n -= i;
         if (buf[n] != '\0') {
             /* ensure buf is null terminated, clone if needed */
-            char32_t *buf1 = qe_malloc_dup_array(buf + i, n + 1);
+            char32_t *buf1 = qe_malloc_dup_array(buf, n + 1);
             if (buf1) {
                 buf1[n] = '\0';
                 syn->colorize_func(cp, buf1, n, sbuf, syn);
@@ -11793,6 +11793,8 @@ static CmdLineOptionDef cmd_options[] = {
                  "set the tty clipboard support method (0,1,2)"),
     CMD_LINE_INT("m", "mouse", "VAL", &tty_mouse,
                  "set the mouse emulation mode (0,1,2)"),
+    CMD_LINE_BOOL("", "use-html", &use_html,
+                  "use html parser and renderer"),
     CMD_LINE_LINK()
 };
 
