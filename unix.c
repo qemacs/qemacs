@@ -42,6 +42,7 @@ typedef struct IOHandler {
     void (*read_cb)(void *opaque);
     void *write_opaque;
     void (*write_cb)(void *opaque);
+    unsigned int generation;
 } IOHandler;
 
 typedef struct PidHandler {
@@ -92,6 +93,7 @@ int url_set_read_handler(URLState *up, int fd, void (*cb)(void *opaque), void *o
     if (fd < 0 || fd >= countof(up->handlers))
         return -1;
 
+    up->handlers[fd].generation++;
     up->handlers[fd].read_cb = cb;
     up->handlers[fd].read_opaque = opaque;
     if (cb) {
@@ -109,6 +111,7 @@ int url_set_write_handler(URLState *up, int fd, void (*cb)(void *opaque), void *
     if (fd < 0 || fd >= countof(up->handlers))
         return -1;
 
+    up->handlers[fd].generation++;
     up->handlers[fd].write_cb = cb;
     up->handlers[fd].write_opaque = opaque;
     if (cb) {
@@ -269,7 +272,8 @@ static inline int url_check_timers(URLState *up, int max_delay)
 static void url_block(URLState *up)
 {
     IOHandler *uh;
-    int ret, i, delay;
+    unsigned int generations[countof(up->handlers)];
+    int ret, i, delay, nfds;
     fd_set rfds, wfds;
     struct timeval tv;
 
@@ -284,32 +288,29 @@ static void url_block(URLState *up)
     tv.tv_sec = delay / 1000;
     tv.tv_usec = (delay % 1000) * 1000;
 
+    /* save the registrations before calling select() since a callback may
+       close a descriptor and register another resource which reuses it */
+    nfds = up->nfds;
+    for (i = 0; i < nfds; i++)
+        generations[i] = up->handlers[i].generation;
     rfds = up->rfds;
     wfds = up->wfds;
-    ret = select(up->nfds, &rfds, &wfds, NULL, &tv);
+    ret = select(nfds, &rfds, &wfds, NULL, &tv);
 
-    /* call each handler */
-    /* extra checks on callback function pointers because a callback
-     * may unregister another callback.  This was causing crash bugs
-     * when deleting a running shell output buffer such as a buffer
-     * with a huge compressed file while it decompresses.
-     * XXX: should break from the loop if callback changed the
-     *      structures but need further investigation.
-     * Here is an example of a problem: if a callback closes a resource
-     * and opens another one that happens to get the same unix handle hd,
-     * the state of FD_ISSET(hd) will refer to the original resource and
-     * may erroneously call the new handler on a blocking event.
-     * Similarly, if a callback consumes a resource for a different handle
-     * the FD_ISSET will also be incorrect.
-     */
+    /* dispatch only registrations unchanged since select(). A change
+       on either side discards both events for this iteration. */
+    /* XXX: if a callback consumes a resource for a different handle
+       the FD_ISSET will also be incorrect. */
     if (ret > 0) {
         uh = up->handlers;
-        for (i = 0; i < up->nfds; i++) {
-            if (FD_ISSET(i, &rfds) && uh->read_cb) {
+        for (i = 0; i < nfds; i++) {
+            if (generations[i] == uh->generation
+            &&  FD_ISSET(i, &rfds) && uh->read_cb) {
                 uh->read_cb(uh->read_opaque);
                 url_call_bottom_halves(up);
             }
-            if (FD_ISSET(i, &wfds) && uh->write_cb) {
+            if (generations[i] == uh->generation
+            &&  FD_ISSET(i, &wfds) && uh->write_cb) {
                 uh->write_cb(uh->write_opaque);
                 url_call_bottom_halves(up);
             }
