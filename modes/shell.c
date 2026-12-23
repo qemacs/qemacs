@@ -2645,26 +2645,24 @@ static void shell_read_cb(void *opaque)
 static void shell_stop_process(ShellState *s)
 {
     QEmacsState *qs = s->base.qs;
-    int tries = 5, sig, rc, status;
+    int tries = 50, rc, status;
 
     if (s->pid != -1) {
         url_set_pid_handler(qs->up, s->pid, NULL, NULL);
-        sig = SIGINT;
+        /* hang up the whole process group */
+        if (kill(-s->pid, SIGHUP) < 0)
+            kill(s->pid, SIGHUP);
         while (tries --> 0) {
-            /* try and kill the child process */
-            kill(s->pid, sig);
-            /* wait first 100 ms */
-            usleep(100 * 1000);
             rc = waitpid(s->pid, &status, WNOHANG);
-            if (rc < 0 && errno == ECHILD)
+            if (rc == s->pid || (rc < 0 && errno == ECHILD))
                 break;
-            if (rc == s->pid) {
-                /* if process exited or was killed, all good */
-                if (WIFEXITED(status) || WIFSIGNALED(status))
-                    break;
+            /* after 500 ms, kill the child process only */
+            if (tries == 0) {
+                kill(s->pid, SIGKILL);
+                waitpid(s->pid, &status, 0);
+                break;
             }
-            /* if still not killed, then try harder (useful for shells) */
-            sig = SIGKILL;
+            usleep(10 * 1000);
         }
         s->pid = -1;
     }
