@@ -70,9 +70,7 @@ int is_c_identifier_start(char32_t c, int flavor) {
 
 int is_c_identifier_part(char32_t c, int flavor) {
     // should accept unicode escape sequence, UnicodeIDContinue, ZWJ or ZWNJ
-    return (qe_isalnum_(c)
-        ||  (c == '-' && flavor == CLANG_CSS)
-        ||  (flavor == CLANG_RUST && c >= 128));
+    return (qe_isalnum_(c) || (flavor == CLANG_RUST && c >= 128));
 }
 
 // FIXME: should merge into ustr_get_identifier()
@@ -687,14 +685,18 @@ void c_colorize_line(QEColorizeContext *cp,
                 /* XXX: Java accepts 0b prefix for binary literals,
                  * ignores '_' between digits and accepts 'l' or 'L' suffixes */
                 /* scala ignores '_' in integers */
-                /* XXX: should parse decimal and hex floating point syntaxes */
+                /* parse decimal and hex floating point syntaxes */
                 /* C23/C++ syntax:
                    - accept ' between digits including hex and exponent part
                    - new suffixes: wb, WB, df, dd, dl, DF, DD, DL */
                 /* 2 dots in a row are a range operator, not a decimal point */
-                while (qe_isalnum_(str[i])
-                ||     (str[i] == '\'' && qe_isalnum(str[i + 1]))
-                ||     (str[i] == '.' && str[i + 1] != '.')) {
+                while (qe_isalnum_(str[i]) ||
+                       (str[i] == '\'' && qe_isalnum(str[i + 1])) ||
+                       (str[i] == '.' && str[i + 1] != '.') ||
+                       ((str[i] == '+' || str[i] == '-') &&
+                        (qe_tolower(str[i - 1]) == 'e' ||
+                         (qe_tolower(str[i - 1]) == 'p' && c == '0' && qe_tolower(str[start + 1]) == 'x'))))
+                {
                     i++;
                 }
                 SET_STYLE(sbuf, start, i, C_STYLE_NUMBER);
@@ -708,10 +710,10 @@ void c_colorize_line(QEColorizeContext *cp,
                     if ((mode_flags & CLANG_WLITERALS) && strfind("L|u|U|u8", kbuf))
                         goto reswitch;
                 }
-                if (!is_member
-                && (strfind(syn->keywords, kbuf)
-                ||  ((mode_flags & CLANG_C_KEYWORDS) && strfind(c_keywords, kbuf))
-                ||  ((flavor == CLANG_CSS) && str[i] == ':'))) {
+                if (!is_member &&
+                    (strfind(syn->keywords, kbuf) ||
+                     ((mode_flags & CLANG_C_KEYWORDS) && strfind(c_keywords, kbuf))))
+                {
                     SET_STYLE(sbuf, start, i, C_STYLE_KEYWORD);
                     if (strfind("const|volatile|extern|inline|static|register|typedef|constexpr|"
                                 "enum|struct|union", kbuf))
@@ -1771,7 +1773,7 @@ static const char less_types[] = {
 static ModeDef less_mode = {
     .name = "less",
     .extensions = "less",
-    .colorize_func = c_colorize_line,
+    .colorize_func = js_colorize_line,
     .colorize_flags = CLANG_CSS,
     .keywords = less_keywords,
     .types = less_types,
@@ -1809,14 +1811,15 @@ static int is_js_identifier_start(char32_t c) {
     return (qe_isalpha_(c) || c == '$' || c >= 128);
 }
 
-static int is_js_identifier_part(char32_t c) {
+static int is_js_identifier_part(char32_t c, int flavor) {
     // should accept unicode escape sequence, UnicodeIDContinue, ZWJ or ZWNJ
-    return (qe_isalnum_(c) || c == '$' || c >= 128);
+    return (qe_isalnum_(c) || c == '$' || c >= 128 ||
+            (c == '-' && flavor == CLANG_CSS));
 }
 
 // FIXME: should merge into ustr_get_identifier()
 static int get_js_identifier(char *dest, int size, char32_t c,
-                             const char32_t *str, int i0, int n)
+                             const char32_t *str, int i0, int n, int flavor)
 {
     /*@API utils
        Grab an identifier from a `char32_t` buffer,
@@ -1827,6 +1830,7 @@ static int get_js_identifier(char *dest, int size, char32_t c,
        @argument `str` a valid pointer to an array of codepoints
        @argument `i0` the index to the next codepoint
        @argument `n` the length of the codepoint array
+       @argument `flavor` the language variant for identifier syntax
        @return the number of codepoints used in the source array.
        @note `dest` can be a null pointer if `size` is `0`.
      */
@@ -1857,7 +1861,7 @@ static int get_js_identifier(char *dest, int size, char32_t c,
         if (i >= n)
             break;
         c = str[i];
-        if (!is_js_identifier_part(c))
+        if (!is_js_identifier_part(c, flavor))
             break;
     }
     if (pos < size)
@@ -1865,9 +1869,9 @@ static int get_js_identifier(char *dest, int size, char32_t c,
     return i - i0;
 }
 
-static void js_colorize_line(QEColorizeContext *cp,
-                             const char32_t *str, int n,
-                             QETermStyle *sbuf, ModeDef *syn)
+void js_colorize_line(QEColorizeContext *cp,
+                      const char32_t *str, int n,
+                      QETermStyle *sbuf, ModeDef *syn)
 {
     int i = 0, start, i1, indent;
     int style, tag, level;
@@ -1879,7 +1883,9 @@ static void js_colorize_line(QEColorizeContext *cp,
     //int type_decl;  /* unused */
 
     indent = cp_skip_blanks(str, 0, n);
-    tag = !qe_isblank(str[0]) && (cp->s->mode == syn || cp->s->mode == &htmlsrc_mode);
+    tag = (!qe_isblank(str[0]) &&
+           (cp->s->mode == syn || cp->s->mode == &htmlsrc_mode) &&
+           flavor != CLANG_CSS);
 
     start = i;
     //type_decl = 0;
@@ -1949,7 +1955,7 @@ static void js_colorize_line(QEColorizeContext *cp,
                         (min_int(level, 7) << IN_C_COMMENT_SHIFT);
                 break;
             } else
-            if (str[i] == '/') {
+            if (str[i] == '/' && flavor != CLANG_CSS) {
                 /* line comment */
             parse_comment1:
                 state |= IN_C_COMMENT1;
@@ -2024,8 +2030,8 @@ static void js_colorize_line(QEColorizeContext *cp,
                 break;
             }
             continue;
-        case '@':       /* annotations */
-            i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n);
+        case '@':       /* annotations / css at-keyword */
+            i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n, flavor);
             style = C_STYLE_PREPROCESS;
             break;
         case '`':       /* ECMA 6 template strings */
@@ -2113,6 +2119,16 @@ static void js_colorize_line(QEColorizeContext *cp,
                     goto parse_comment1;
             }
             continue;
+        case '\\':
+            if (flavor == CLANG_CSS) {
+                // escape the next character (ignore special handling)
+                if (i < n) {
+                    i++;
+                    SET_STYLE(sbuf, start, i, style);
+                    continue;
+                }
+            }
+            break;
         case '(':
         case '{':
             tag = 0;
@@ -2122,16 +2138,21 @@ static void js_colorize_line(QEColorizeContext *cp,
                 /* XXX: should parse actual number syntax */
                 /* decimal, binary, octal and hexadecimal literals:
                  * 1 0b1 0o1 0x1, case insensitive. 01 is a syntax error */
-                /* maybe ignore '_' in integers */
-                /* XXX: should parse decimal and hex floating point syntaxes */
-                while (qe_isalnum_(str[i]) || (str[i] == '.' && str[i + 1] != '.')) {
+                /* ignore '_' between digits */
+                /* parse decimal and hex floating point syntaxes */
+                while (qe_isalnum_(str[i]) ||
+                       (str[i] == '.' && str[i + 1] != '.') ||
+                       ((str[i] == '+' || str[i] == '-') &&
+                        (qe_tolower(str[i - 1]) == 'e' ||
+                         (qe_tolower(str[i - 1]) == 'p' && c == '0' && qe_tolower(str[start + 1]) == 'x'))))
+                {
                     i++;
                 }
                 style = C_STYLE_NUMBER;
                 break;
             }
             if (is_js_identifier_start(c)) {
-                i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n);
+                i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n, flavor);
                 if (cp->state_only && !tag)
                     continue;
 
@@ -2145,6 +2166,11 @@ static void js_colorize_line(QEColorizeContext *cp,
                     break;
                 }
 
+                if (flavor == CLANG_CSS && str[i] == ':') {
+                    style = C_STYLE_KEYWORD;
+                    break;
+                }
+
                 i1 = cp_skip_blanks(str, i, n);
 
                 if (str[i1] == '(') {
@@ -2154,6 +2180,23 @@ static void js_colorize_line(QEColorizeContext *cp,
                         /* tag function definition */
                         eb_add_tag(cp->b, cp->offset + start, kbuf);
                         tag = 0;
+                    }
+                    if (flavor == CLANG_CSS && !strcmp(kbuf, "url")) {
+                        i1++;
+                        while (i1 < n && qe_isspace(str[i1])) i1++;
+                        if (str[i1] != '"') {
+                            // parse url(xxx) unquoted path
+                            // assume path fits on single line
+                            SET_STYLE(sbuf, start, i, C_STYLE_FUNCTION);
+                            SET_STYLE(sbuf, i, i1, C_STYLE_DEFAULT);
+                            start = i = i1;
+                            while (i < n && str[i] != ')') {
+                                if (str[i] == '\\' && i + 1 < n) i++;
+                                i++;
+                            }
+                            style = C_STYLE_STRING;
+                            break;
+                        }
                     }
                     break;
                 } else
@@ -2359,7 +2402,7 @@ static const char css_types[] = {
 ModeDef css_mode = {
     .name = "CSS",
     .extensions = "css",
-    .colorize_func = c_colorize_line,
+    .colorize_func = js_colorize_line,
     .colorize_flags = CLANG_CSS,
     .keywords = css_keywords,
     .types = css_types,
@@ -4207,7 +4250,7 @@ static void ppl_colorize_line(QEColorizeContext *cp,
         case '%':       /* template instantiation */
             if (is_js_identifier_start(str[i])) {
                 c = str[i++];
-                i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n);
+                i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n, CLANG_PPL);
                 style = PPL_STYLE_PREPROCESS;
             }
             type_decl = 0;
@@ -4337,7 +4380,7 @@ static void ppl_colorize_line(QEColorizeContext *cp,
                     type_decl = 0;
                     break;
                 }
-                i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n);
+                i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n, CLANG_PPL);
                 if (cp->state_only)
                     continue;
 
@@ -4358,7 +4401,7 @@ static void ppl_colorize_line(QEColorizeContext *cp,
                         &&  strfind("function|creator|command|template|service|factory|type", kbuf))
                         {
                             int fstart = cp_skip_blanks(str, i, n);
-                            if (get_js_identifier(kbuf, countof(kbuf), 0, str, fstart, n))
+                            if (get_js_identifier(kbuf, countof(kbuf), 0, str, fstart, n, CLANG_PPL))
                                 eb_add_tag(cp->b, cp->offset + start, kbuf);
                         } else
                         if (start == indent && strfind("java|java_header", kbuf)) {
@@ -4616,7 +4659,7 @@ static void c3_colorize_line(QEColorizeContext *cp,
             }
             continue;
         case '@':       /* annotations or constraints */
-            i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n);
+            i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n, CLANG_C3);
             style = C3_STYLE_PREPROCESS;
             break;
         case '`':
@@ -4697,15 +4740,22 @@ static void c3_colorize_line(QEColorizeContext *cp,
                 /* decimal, binary, octal and hexadecimal literals:
                  * 1 0b1 0o1 0x1, case insensitive. 01 is a syntax error */
                 /* ignore '_' between digits */
-                /* XXX: should parse decimal and hex floating point syntaxes */
-                while (qe_isalnum_(str[i]) || (str[i] == '.' && str[i + 1] != '.')) {
+                /* parse decimal and hex floating point syntaxes */
+                /* 2 dots in a row are a range operator, not a decimal point */
+                while (qe_isalnum_(str[i]) ||
+                       (str[i] == '\'' && qe_isalnum(str[i + 1])) ||
+                       (str[i] == '.' && str[i + 1] != '.') ||
+                       ((str[i] == '+' || str[i] == '-') &&
+                        (qe_tolower(str[i - 1]) == 'e' ||
+                         (qe_tolower(str[i - 1]) == 'p' && c == '0' && qe_tolower(str[start + 1]) == 'x'))))
+                {
                     i++;
                 }
                 style = C3_STYLE_NUMBER;
                 break;
             }
             if (is_js_identifier_start(c)) {
-                i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n);
+                i += get_js_identifier(kbuf, countof(kbuf), c, str, i, n, CLANG_C3);
                 if (cp->state_only)
                     continue;
                 if (str[i] == '\'' || str[i] == '\"') {

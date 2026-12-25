@@ -133,4 +133,8 @@ void c_colorize_line(QEColorizeContext *cp,
                      QETermStyle *sbuf, ModeDef *syn);
 void c_indent_line(EditState *s, int offset0);
 
+void js_colorize_line(QEColorizeContext *cp,
+                      const char32_t *str, int n,
+                      QETermStyle *sbuf, ModeDef *syn);
+
 #endif /* CLANG_H */

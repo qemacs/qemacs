@@ -120,7 +120,7 @@ static void htmlsrc_colorize_line(QEColorizeContext *cp,
             cp_colorize_line(cp, str, start, i, sbuf, &php_mode);
             state &= ~IN_HTML_EMBEDDED;
             state |= cp->colorize_state & IN_HTML_EMBEDDED;
-            if (str[i]) {
+            if (i < n) {
                 /* found ?> end tag */
                 state &= ~(IN_HTML_EMBEDDED | IN_HTML_PHP);
                 start = i;
@@ -138,7 +138,7 @@ static void htmlsrc_colorize_line(QEColorizeContext *cp,
             cp_colorize_line(cp, str, start, i, sbuf, &csharp_mode);
             state &= ~IN_HTML_EMBEDDED;
             state |= cp->colorize_state & IN_HTML_EMBEDDED;
-            if (str[i]) {
+            if (i < n) {
                 /* found %> end tag */
                 state &= ~(IN_HTML_EMBEDDED | IN_HTML_ASP);
                 start = i;
@@ -158,7 +158,7 @@ static void htmlsrc_colorize_line(QEColorizeContext *cp,
             cp_colorize_line(cp, str, start, i, sbuf, &js_mode);
             state &= ~IN_HTML_EMBEDDED;
             state |= cp->colorize_state & IN_HTML_EMBEDDED;
-            if (str[i]) {
+            if (i < n) {
                 /* found </script> tag */
                 state &= ~(IN_HTML_EMBEDDED | IN_HTML_SCRIPT);
             }
@@ -175,7 +175,7 @@ static void htmlsrc_colorize_line(QEColorizeContext *cp,
             cp_colorize_line(cp, str, start, i, sbuf, &css_mode);
             state &= ~IN_HTML_EMBEDDED;
             state |= cp->colorize_state & IN_HTML_EMBEDDED;
-            if (str[i]) {
+            if (i < n) {
                 /* found </style> tag */
                 state &= ~(IN_HTML_EMBEDDED | IN_HTML_STYLE);
             }
@@ -250,8 +250,8 @@ static void htmlsrc_colorize_line(QEColorizeContext *cp,
                     /* special case embedded asp script tags */
                     i += 1;
                 } else
-                if (str[i] == '>') {
-                    /* Premature end of string */
+                if ((0) && str[i] == '>') {
+                    /* Premature end of string (obsolete hack) */
                     state &= ~(IN_HTML_STRING | IN_HTML_STRING1);
                     break;
                 }

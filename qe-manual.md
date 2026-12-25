@@ -2143,7 +2143,7 @@ Return the value read from memory
 
 Note: the value must be stored in memory in the native byte order
 
-### `int get_js_identifier(char *dest, int size, char32_t c, const char32_t *str, int i0, int n);`
+### `int get_js_identifier(char *dest, int size, char32_t c, const char32_t *str, int i0, int n, int flavor);`
 
 Grab an identifier from a `char32_t` buffer,
 accept non-ASCII identifiers and encode in UTF-8.
@@ -2159,6 +2159,8 @@ accept non-ASCII identifiers and encode in UTF-8.
 * argument `i0` the index to the next codepoint
 
 * argument `n` the length of the codepoint array
+
+* argument `flavor` the language variant for identifier syntax
 
 Return the number of codepoints used in the source array.
 
